@@ -155,6 +155,7 @@ async def handle_add_movie(update, context, bot, convo, cid, i, op_flags):
     if added:
         delete_conversation(cid)
         await query.message.reply_text(translate("added", title=r["title"]))
+        bot.movie_progress.watch(added, r["title"], query.message)
         await query.message.delete()
     else:
         await query.message.reply_text(
