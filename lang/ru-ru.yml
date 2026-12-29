@@ -47,6 +47,11 @@ add_language_button: "Добавить язык: {language}"
 add_path_button: Добавить в {path}
 add_button: Добавить {kind}!
 already_added_button: Уже добавлен!
+movie_requested_button: "⏳ Уже запрошено"
+movie_downloaded_button: "✅ Скачано"
+series_requested_button: "⏳ Уже запрошено"
+episode_progress_button: "📺 Скачано серий · {count}/{total}"
+episode_count_button: "📺 Скачано серий · {count}"
 cancel_search_button: Отменить поиск
 add_series_anime_button: Добавить сериал как Аниме!
 unexpected_error: Что-то пошло не так!
