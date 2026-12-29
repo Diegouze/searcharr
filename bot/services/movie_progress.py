@@ -70,7 +70,7 @@ class MovieProgress:
         try:
             self.execute('''CREATE TABLE IF NOT EXISTS watches (
                 movie INTEGER PRIMARY KEY, chat INTEGER, topic INTEGER, title TEXT,
-                expires INTEGER, message INTEGER, last_text TEXT)''')
+                expires INTEGER, message INTEGER, last_text TEXT, sent INTEGER)''')
         except sqlite3.Error:
             log.warning('Movie tracking unavailable, continuing without it')
             return
@@ -117,8 +117,23 @@ class MovieProgress:
         watches = self.execute('SELECT * FROM watches')
         if not watches:
             return False
-        queue = await asyncio.to_thread(read_queue, self.service)
+        # Telegram only permits deletion within 48 hours, even for bots.
+        active = []
         for row in watches:
+            if row['message'] and time.time() - row['sent'] >= 46 * 3600:
+                try:
+                    await bot.delete_message(chat_id=row['chat'], message_id=row['message'])
+                except (Forbidden, BadRequest):
+                    pass
+                self.execute('DELETE FROM watches WHERE movie=?', (row['movie'],))
+            elif not row['message'] and time.time() >= row['expires']:
+                self.execute('DELETE FROM watches WHERE movie=?', (row['movie'],))
+            else:
+                active.append(row)
+        if not active:
+            return False
+        queue = await asyncio.to_thread(read_queue, self.service)
+        for row in active:
             movie = row['movie']
             item = queue.get(movie)
             text = progress_text(row['title'], item) if item else None
@@ -146,11 +161,12 @@ class MovieProgress:
                 msg = await bot.send_message(chat_id=chat, message_thread_id=row['topic'],
                                              text=text, disable_notification=True)
                 mid = msg.message_id
-            self.execute('UPDATE watches SET message=?, last_text=? WHERE movie=?', (mid, text, movie))
+            self.execute('UPDATE watches SET message=?, last_text=?, sent=? WHERE movie=?',
+                         (mid, text, row['sent'] or int(time.time()), movie))
             return
         if mid:
             await bot.delete_message(chat_id=chat, message_id=mid)
-            self.execute('UPDATE watches SET message=NULL, last_text=NULL WHERE movie=?', (movie,))
+            self.execute('UPDATE watches SET message=NULL, last_text=NULL, sent=NULL WHERE movie=?', (movie,))
         finished = item and str(item.get('status')).lower() in ('completed', 'downloading')
         if (mid and not item) or finished or time.time() > row['expires']:
             self.execute('DELETE FROM watches WHERE movie=?', (movie,))
