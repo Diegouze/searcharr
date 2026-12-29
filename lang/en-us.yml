@@ -47,6 +47,11 @@ add_language_button: "Add Language: {language}"
 add_path_button: Add to {path}
 add_button: Add {kind}!
 already_added_button: Already Added!
+movie_requested_button: "⏳ Already requested"
+movie_downloaded_button: "✅ Downloaded"
+series_requested_button: "⏳ Already requested"
+episode_progress_button: "📺 Episodes downloaded · {count}/{total}"
+episode_count_button: "📺 Episodes downloaded · {count}"
 cancel_search_button: Cancel Search
 add_series_anime_button: Add Series as Anime Type!
 unexpected_error: Something went wrong!

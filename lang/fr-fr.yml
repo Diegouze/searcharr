@@ -46,7 +46,12 @@ add_quality_button: "Qualité : {quality}"
 add_language_button: "Langue: {language}"
 add_path_button: Chemin {path}
 add_button: ajouter {kind}!
-already_added_button: Déjà téléchargé!
+already_added_button: Déjà dans la liste
+movie_requested_button: "⏳ Déjà demandé"
+movie_downloaded_button: "✅ Téléchargé"
+series_requested_button: "⏳ Déjà demandée"
+episode_progress_button: "📺 {count}/{total} épisodes téléchargés"
+episode_count_button: "📺 Épisodes téléchargés · {count}"
 cancel_search_button: Annulation
 add_series_anime_button: Ajouter la série comme type animé
 unexpected_error: Quelque chose s'est mal passé !

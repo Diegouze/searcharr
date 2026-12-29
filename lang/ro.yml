@@ -47,6 +47,11 @@ add_language_button: "Adăugați limba: {language}"
 add_path_button: Adaugă la {path}
 add_button: Adauga {kind}!
 already_added_button: Deja Adaugat!
+movie_requested_button: "⏳ Deja solicitat"
+movie_downloaded_button: "✅ Descărcat"
+series_requested_button: "⏳ Deja solicitat"
+episode_progress_button: "📺 Episoade descărcate · {count}/{total}"
+episode_count_button: "📺 Episoade descărcate · {count}"
 cancel_search_button: Anulaţi Cautarea
 add_series_anime_button: Adăugați serialul ca anime!
 unexpected_error: Ceva n-a mers bine!
