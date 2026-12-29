@@ -75,6 +75,15 @@ class ProgressTest(unittest.IsolatedAsyncioTestCase):
             await self.worker.poll(self.bot)
         self.bot.delete_message.assert_not_awaited()
 
+    async def test_cleanup_before_telegram_deadline(self):
+        self.request()
+        self.queue[1] = self.item
+        await self.worker.poll(self.bot)
+        self.worker.execute('UPDATE watches SET sent=1')
+        self.read.side_effect = TimeoutError
+        self.assertFalse(await self.worker.poll(self.bot))
+        self.bot.delete_message.assert_awaited_once_with(chat_id=-10, message_id=77)
+
     def test_missing_metadata_and_completed(self):
         self.assertNotIn('%', progress.progress_text('Film', {'status': 'downloading'}))
         self.assertIsNone(progress.progress_text('Film', {'status': 'completed'}))
