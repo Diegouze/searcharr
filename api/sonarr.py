@@ -33,8 +33,18 @@ class Sonarr(ApiClient):
         if not r:
             return []
 
-        return [
-            {
+        # Search results may include empty placeholder statistics. Use the
+        # cached library snapshot, indexed once for all the results instead.
+        library = {
+            item["tvdbId"]: item
+            for item in self.get_all_series()
+            if item.get("tvdbId")
+        }
+        results = []
+        for x in r:
+            existing = library.get(x.get("tvdbId"), {})
+            stats = existing.get("statistics") or {}
+            results.append({
                 "title": x.get("title"),
                 "seasonCount": len(x.get("seasons")),
                 "status": x.get("status", "Unknown Status"),
@@ -49,30 +59,17 @@ class Sonarr(ApiClient):
                 "seriesType": x.get("seriesType"),
                 "imdbId": x.get("imdbId"),
                 "certification": x.get("certification"),
-                "id": x.get("id", self._series_internal_id(x.get("tvdbId"))),
+                "id": x.get("id") or existing.get("id"),
+                "episodeFileCount": stats.get("episodeFileCount"),
+                "totalEpisodeCount": stats.get("totalEpisodeCount"),
                 "titleSlug": x.get("titleSlug"),
                 "cleanTitle": x.get("cleanTitle"),
                 "tvRageId": x.get("tvRageId"),
                 "images": x.get("images"),
                 "seasons": x.get("seasons"),
                 "genres": x.get("genres", []),
-            }
-            for x in r
-        ]
-
-    def _series_internal_id(self, tvdb_id):
-        """Get the internal ID for a series by TVDB ID.
-        
-        Args:
-            tvdb_id (int): TVDB ID
-            
-        Returns:
-            int: Internal ID or None if not found
-        """
-        return next(
-            (x["id"] for x in self.get_all_series() if x.get("tvdbId", 0) == tvdb_id),
-            None,
-        )
+            })
+        return results
 
     def get_all_series(self):
         """Get all series, with caching.
@@ -175,4 +172,7 @@ class Sonarr(ApiClient):
             },
         }
 
-        return self._api_post("series", params)
+        result = self._api_post("series", params)
+        if result:
+            self._all_series.clear()
+        return result
