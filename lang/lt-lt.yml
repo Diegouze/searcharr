@@ -47,6 +47,11 @@ add_language_button: "Pridėti kalbą: {quality}"
 add_path_button: Įtraukti į {path}
 add_button: Pridėti {kind}!
 already_added_button: Pridėta!
+movie_requested_button: "⏳ Jau paprašyta"
+movie_downloaded_button: "✅ Atsisiųsta"
+series_requested_button: "⏳ Jau paprašyta"
+episode_progress_button: "📺 Atsisiųsta serijų · {count}/{total}"
+episode_count_button: "📺 Atsisiųsta serijų · {count}"
 cancel_search_button: Atšaukti paiešką
 add_series_anime_button: Pridėti serialą kaip anime!
 unexpected_error: Kažkas nutiko!
