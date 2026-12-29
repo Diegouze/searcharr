@@ -111,16 +111,25 @@ class SearcharrBot:
         except Exception:
             pass
     
+    async def _start_progress(self, app):
+        await self.movie_progress.start(app)
+        await self.series_progress.start(app)
+
+    async def _stop_progress(self, app):
+        await self.movie_progress.stop(app)
+        await self.series_progress.stop(app)
+
     def run(self):
         """Initialize and run the Telegram bot."""
         self.logger.info("Starting Searcharr bot...")
         
         # Build the application
         self.movie_progress = MovieProgress(self.radarr)
+        self.series_progress = MovieProgress(self.sonarr, series=True)
         application = (
             ApplicationBuilder().token(self.token).job_queue(None)
-            .post_init(self.movie_progress.start)
-            .post_stop(self.movie_progress.stop)
+            .post_init(self._start_progress)
+            .post_stop(self._stop_progress)
             .build()
         )
         
