@@ -2,8 +2,6 @@
 import asyncio
 import logging
 import math
-import os
-from datetime import timedelta
 import sqlite3
 import time
 from contextlib import closing, suppress
@@ -16,67 +14,6 @@ from bot.utils.database import DBPATH
 
 log = logging.getLogger(__name__)
 INTERVAL = 10
-
-
-class LiveProgress:
-    """Optional qBittorrent updates for downloads identified by Radarr."""
-
-    def __init__(self):
-        self.url = os.getenv('QBIT_URL', '').rstrip('/')
-        self.user = os.getenv('QBIT_USERNAME')
-        self.password = os.getenv('QBIT_PASSWORD')
-        self.session = None
-        self.retry_at = 0
-
-    def refresh(self, queue, movies):
-        if not (self.url and self.user and self.password) or time.monotonic() < self.retry_at:
-            return
-        watched = {}
-        for movie in movies:
-            item = queue.get(movie) or {}
-            key = str(item.get('downloadId') or '').lower()
-            if item.get('status') == 'downloading' and len(key) in (40, 64) and all(
-                c in '0123456789abcdef' for c in key
-            ):
-                watched[key] = item
-        if not watched:
-            return
-        try:
-            if self.session is None:
-                client = requests.Session()
-                client.headers['Referer'] = self.url + '/'
-                login = client.post(self.url + '/api/v2/auth/login', timeout=3,
-                                    allow_redirects=False,
-                                    data={'username': self.user, 'password': self.password})
-                if login.status_code != 200 or login.text.strip() != 'Ok.':
-                    client.close()
-                    self.retry_at = math.inf
-                    log.warning('qBittorrent login refused. Check configuration and restart Searcharr.')
-                    return
-                self.session = client
-            response = self.session.get(self.url + '/api/v2/torrents/info', timeout=3,
-                                        params={'hashes': '|'.join(watched)}, allow_redirects=False)
-            if response.status_code == 403:
-                self.session.close()
-                self.session = None
-            response.raise_for_status()
-            for torrent in response.json():
-                item = watched.get(str(torrent.get('hash')).lower())
-                if not item:
-                    continue
-                fraction = torrent.get('progress')
-                if not isinstance(fraction, (int, float)) or not 0 <= fraction <= 1:
-                    continue
-                if fraction == 1:
-                    item['status'] = 'completed'
-                    continue
-                eta = torrent.get('eta')
-                remaining = str(timedelta(seconds=eta)) if type(eta) is int and 0 < eta < 8640000 else None
-                item.update(size=100, sizeleft=100 - int(fraction * 100),
-                            timeleft=remaining, timeLeft=None)
-        except (requests.RequestException, ValueError, TypeError, AttributeError, OSError):
-            self.retry_at = time.monotonic() + 60
-            log.warning('Live progress unavailable. Using Radarr for one minute.')
 
 
 def progress_text(title, item):
@@ -118,7 +55,6 @@ def read_queue(service):
 class MovieProgress:
     def __init__(self, service):
         self.service = service
-        self.live = LiveProgress()
         self.path = Path(DBPATH) / 'movie-progress.db'
         self.wake = asyncio.Event()
         self.task = None
@@ -198,7 +134,6 @@ class MovieProgress:
         if not active:
             return False
         queue = await asyncio.to_thread(read_queue, self.service)
-        await asyncio.to_thread(self.live.refresh, queue, [r['movie'] for r in active])
         for row in active:
             movie = row['movie']
             item = queue.get(movie)
