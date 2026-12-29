@@ -1,0 +1,57 @@
+name: Publish Searcharr to GHCR
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: searcharr-ghcr-main
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'Diegouze/searcharr' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      IMAGE: ghcr.io/diegouze/searcharr
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the Unraid image
+        run: |
+          docker build --pull --platform linux/amd64 \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.licenses=MIT" \
+            --tag "$IMAGE:sha-$GITHUB_SHA" .
+
+      - name: Check startup imports with sample settings offline
+        run: |
+          docker run --rm -i --network none --entrypoint python3 "$IMAGE:sha-$GITHUB_SHA" -c '
+          import pathlib, sys
+          config = pathlib.Path("/app/data/settings.py")
+          config.parent.mkdir(exist_ok=True)
+          config.write_bytes(sys.stdin.buffer.read())
+          import searcharr
+          print("Searcharr", searcharr.__version__)
+          ' < settings-sample.py
+
+      - name: Publish the tested image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+          docker tag "$IMAGE:sha-$GITHUB_SHA" "$IMAGE:latest"
+          docker push "$IMAGE:latest"
+          docker buildx imagetools inspect "$IMAGE:latest"
+          echo "Image: $IMAGE:sha-$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
