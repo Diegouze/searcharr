@@ -47,6 +47,11 @@ add_language_button: "Afegir llenguatge: {language}"
 add_path_button: Afegir a {path}
 add_button: "{kind} afegit!"
 already_added_button: "Ja Afegit!"
+movie_requested_button: "⏳ Ja sol·licitada"
+movie_downloaded_button: "✅ Descarregada"
+series_requested_button: "⏳ Ja sol·licitada"
+episode_progress_button: "📺 Episodis descarregats · {count}/{total}"
+episode_count_button: "📺 Episodis descarregats · {count}"
 cancel_search_button: Cancel·lar Cerca
 add_series_anime_button: Afegir Sèrie en tipus Anime!
 unexpected_error: Alguna cosa ha anat malament!
