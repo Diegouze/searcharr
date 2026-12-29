@@ -1,4 +1,4 @@
-"""One temporary message per Searcharr movie request, in its original chat."""
+"""One temporary message per Searcharr request, in its original chat."""
 import asyncio
 import logging
 import math
@@ -16,11 +16,78 @@ log = logging.getLogger(__name__)
 INTERVAL = 10
 
 
-def progress_text(title, item):
+def series_summary(records):
+    """Group Sonarr rows by transfer. A season pack can have a row per episode."""
+    transfers = {}
+    episodes, waiting, seasons = set(), set(), set()
+    pending = False
+    for index, row in enumerate(records):
+        status = str(row.get('status')).lower()
+        episode = row.get('episode') or {}
+        eid = row.get('episodeId') or episode.get('id')
+        if status == 'completed':
+            continue
+        if status != 'downloading':
+            pending = True
+            if eid and status == 'queued':
+                waiting.add(eid)
+            continue
+        size = row.get('size')
+        left = row.get('sizeleft', row.get('sizeLeft'))
+        if size and left == 0:
+            continue
+        key = row.get('downloadId') or row.get('id') or ('row', index)
+        transfers[key] = row
+        if eid:
+            episodes.add(eid)
+        season = episode.get('seasonNumber', row.get('seasonNumber'))
+        seasons.add(season)
+    if not transfers:
+        return {'status': 'queued' if pending else 'completed'}
+    result = {'status': 'downloading'}
+    if len(seasons) == 1 and None not in seasons:
+        result['season'] = seasons.pop()
+    if episodes:
+        result['episodes'] = len(episodes)
+    result['waiting'] = len(waiting - episodes)
+    sizes, remaining, times = [], [], []
+    for row in transfers.values():
+        size = row.get('size')
+        left = row.get('sizeleft', row.get('sizeLeft'))
+        if (isinstance(size, (int, float)) and isinstance(left, (int, float))
+                and math.isfinite(size) and 0 < left <= size):
+            sizes.append(size)
+            remaining.append(left)
+        eta = row.get('timeleft') or row.get('timeLeft')
+        if eta and isinstance(eta, str):
+            try:
+                hours, minutes, seconds = eta.split(':')
+                days, _, hours = hours.rpartition('.')
+                times.append(((int(days or 0), int(hours), int(minutes), int(seconds)), eta))
+            except ValueError:
+                pass
+    if len(sizes) == len(transfers):
+        result.update(size=sum(sizes), sizeleft=sum(remaining))
+    if len(times) == len(transfers):
+        result['timeleft'] = max(times)[1]
+    return result
+
+
+def progress_text(title, item, series=False):
     if str(item.get('status')).lower() != 'downloading':
         return None
     size, left = item.get('size'), item.get('sizeleft', item.get('sizeLeft'))
-    lines = [f'🎬 {title}', '📥 Téléchargement en cours…']
+    if series:
+        season = item.get('season')
+        suffix = f' — Saison {season}' if season is not None else ''
+        lines = [f'📺 {title}{suffix}']
+        n = item.get('episodes')
+        label = f"{n} épisode{'s' if n > 1 else ''} en cours" if n else 'Téléchargement en cours…'
+        if item.get('waiting'):
+            label += f" · {item['waiting']} en attente"
+        lines.append('📥 ' + label)
+    else:
+        lines = [f'🎬 {title}', '📥 Téléchargement en cours…']
     if isinstance(size, (int, float)) and isinstance(left, (int, float)):
         if size > 0 and left == 0:
             return None
@@ -34,28 +101,40 @@ def progress_text(title, item):
     return '\n'.join(lines)
 
 
-def read_queue(service):
+def read_queue(service, series=False):
     url = service.api_url.format(endpoint='queue')
     rows = {}
     page = 1
     while True:
-        response = requests.get(url, params={'page': page, 'pageSize': 100}, timeout=8)
+        params = {'page': page, 'pageSize': 100}
+        if series:
+            params['includeEpisode'] = 'true'
+        response = requests.get(url, params=params, timeout=8)
         response.raise_for_status()
         data = response.json()
         records = data['records']
         for item in records:
+            if series:
+                sid = item.get('seriesId') or (item.get('episode') or {}).get('seriesId')
+                if sid:
+                    rows.setdefault(sid, []).append(item)
+                continue
             movie = item.get('movieId')
             if movie and (movie not in rows or item.get('status') == 'downloading'):
                 rows[movie] = item
         if not records or page * data.get('pageSize', 100) >= data['totalRecords']:
+            if series:
+                return {sid: series_summary(items) for sid, items in rows.items()}
             return rows
         page += 1
 
 
 class MovieProgress:
-    def __init__(self, service):
+    def __init__(self, service, *, series=False):
+        self.series = series
         self.service = service
-        self.path = Path(DBPATH) / 'movie-progress.db'
+        # Separate databases keep the legacy ID column and prevent ID collisions.
+        self.path = Path(DBPATH) / ('series-progress.db' if series else 'movie-progress.db')
         self.wake = asyncio.Event()
         self.task = None
 
@@ -72,7 +151,7 @@ class MovieProgress:
                 movie INTEGER PRIMARY KEY, chat INTEGER, topic INTEGER, title TEXT,
                 expires INTEGER, message INTEGER, last_text TEXT, sent INTEGER)''')
         except sqlite3.Error:
-            log.warning('Movie tracking unavailable, continuing without it')
+            log.warning('Download tracking unavailable, continuing without it')
             return
         self.task = asyncio.create_task(self.run(app.bot))
 
@@ -92,7 +171,7 @@ class MovieProgress:
                          (movie, message.chat_id, topic, title, int(time.time()) + 90 * 86400))
             self.wake.set()
         except sqlite3.Error:
-            log.warning('Could not register movie progress')
+            log.warning('Could not register download progress')
 
     async def run(self, bot):
         while True:
@@ -108,7 +187,7 @@ class MovieProgress:
                 continue
             except Exception as exc:
                 # Request exceptions can contain the API key.
-                log.warning('Movie progress retry: %s', type(exc).__name__)
+                log.warning('Download progress retry: %s', type(exc).__name__)
             try:
                 await asyncio.wait_for(self.wake.wait(), max(0.1, INTERVAL - (time.monotonic() - started)))
             except asyncio.TimeoutError:
@@ -133,11 +212,11 @@ class MovieProgress:
                 active.append(row)
         if not active:
             return False
-        queue = await asyncio.to_thread(read_queue, self.service)
+        queue = await asyncio.to_thread(read_queue, self.service, self.series)
         for row in active:
             movie = row['movie']
             item = queue.get(movie)
-            text = progress_text(row['title'], item) if item else None
+            text = progress_text(row['title'], item, self.series) if item else None
             try:
                 await self.update(bot, row, item, text)
             except RetryAfter:
