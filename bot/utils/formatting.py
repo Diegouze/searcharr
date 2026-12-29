@@ -13,6 +13,28 @@ from bot.utils.log import set_up_logger
 logger = set_up_logger("formatting")
 
 
+def _library_button(kind, result):
+    """Only report downloads confirmed by the library at search time."""
+    if kind == "movie":
+        if result.get("hasFile") is True:
+            return translate("movie_downloaded_button")
+        if result.get("hasFile") is False:
+            return translate("movie_requested_button")
+    elif kind == "series":
+        count = result.get("episodeFileCount")
+        total = result.get("totalEpisodeCount")
+        if type(count) is int and count >= 0:
+            if count == 0:
+                return translate("series_requested_button")
+            # All known episodes may include future releases and specials.
+            # Show progress without declaring an ongoing series complete.
+            if type(total) is int and total >= count:
+                return translate("episode_progress_button", count=count, total=total)
+            return translate("episode_count_button", count=count)
+    # Older conversations and missing metadata only prove library membership.
+    return translate("already_added_button")
+
+
 def prepare_response(
     kind,
     r,
@@ -153,12 +175,12 @@ def prepare_response(
                 ),
             )
         else:
-            keyboardActRow.append(
+            # Give status labels the full width on narrow Telegram clients.
+            keyboard.append([
                 InlineKeyboardButton(
-                    translate("already_added_button"),
-                    callback_data=f"{cid}^^^{i}^^^noop",
-                ),
-            )
+                    _library_button(kind, r), callback_data=f"{cid}^^^{i}^^^noop"
+                )
+            ])
     
     # Add cancel button
     keyboardActRow.append(
@@ -173,7 +195,7 @@ def prepare_response(
         keyboard.append(keyboardActRow)
     
     # Add anime option for series
-    if not add and kind == "series" and "Anime" in r.get("genres", []):
+    if not add and kind == "series" and not r["id"] and "Anime" in r.get("genres", []):
         keyboard.append(
             [
                 InlineKeyboardButton(
