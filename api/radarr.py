@@ -10,6 +10,18 @@ from urllib.parse import quote
 from .api_client import ApiClient
 
 
+def _has_file(movie):
+    """The lookup endpoint can return movieFileId without setting hasFile."""
+    if isinstance(movie.get("hasFile"), bool):
+        return movie["hasFile"]
+    file_id = movie.get("movieFileId")
+    if file_id is None and isinstance(movie.get("movieFile"), dict):
+        file_id = movie["movieFile"].get("id")
+    if type(file_id) is int and file_id >= 0:
+        return file_id > 0
+    return None
+
+
 class Radarr(ApiClient):
     def __init__(self, api_url, api_key, verbose=False):
         super().__init__(api_url, api_key, "radarr", verbose)
@@ -45,6 +57,7 @@ class Radarr(ApiClient):
                 "imdbId": x.get("imdbId", None),
                 "runtime": x.get("runtime"),
                 "id": x.get("id"),
+                "hasFile": _has_file(x),
                 "titleSlug": x.get("titleSlug"),
                 "images": x.get("images"),
             }
