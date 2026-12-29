@@ -11,6 +11,23 @@ from urllib.parse import quote
 from .api_client import ApiClient
 
 
+def _regular_statistics(series, lookup_seasons):
+    """Count seasons 1+ for display without changing the Sonarr add payload."""
+    seasons = series.get("seasons") or []
+    regular = [s.get("statistics") or {} for s in seasons if (s.get("seasonNumber") or 0) > 0]
+    specials = any(s.get("seasonNumber") == 0 for s in seasons + lookup_seasons)
+    aggregate = series.get("statistics") or {}
+    result = {}
+    for key in ("episodeFileCount", "totalEpisodeCount"):
+        values = [stats.get(key) for stats in regular]
+        if values and all(type(n) is int and n >= 0 for n in values):
+            result[key] = sum(values)
+        elif not specials:
+            result[key] = aggregate.get(key)
+        # With incomplete season metadata, avoid a total that includes specials.
+    return result
+
+
 class Sonarr(ApiClient):
     def __init__(self, api_url, api_key, verbose=False):
         super().__init__(api_url, api_key, "sonarr", verbose)
@@ -43,10 +60,12 @@ class Sonarr(ApiClient):
         results = []
         for x in r:
             existing = library.get(x.get("tvdbId"), {})
-            stats = existing.get("statistics") or {}
+            seasons = x.get("seasons") or []
+            stats = _regular_statistics(existing, seasons)
             results.append({
                 "title": x.get("title"),
-                "seasonCount": len(x.get("seasons")),
+                "seasonCount": sum(1 for s in (seasons or existing.get("seasons") or [])
+                                   if (s.get("seasonNumber") or 0) > 0),
                 "status": x.get("status", "Unknown Status"),
                 "overview": x.get("overview", "Overview not available."),
                 "network": x.get("network"),

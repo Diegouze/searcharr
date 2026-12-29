@@ -24,6 +24,11 @@ def series_summary(records):
     for index, row in enumerate(records):
         status = str(row.get('status')).lower()
         episode = row.get('episode') or {}
+        season = episode.get('seasonNumber')
+        if season is None:
+            season = row.get('seasonNumber')
+        if season == 0:
+            continue
         eid = row.get('episodeId') or episode.get('id')
         if status == 'completed':
             continue
@@ -40,7 +45,6 @@ def series_summary(records):
         transfers[key] = row
         if eid:
             episodes.add(eid)
-        season = episode.get('seasonNumber', row.get('seasonNumber'))
         seasons.add(season)
     if not transfers:
         return {'status': 'queued' if pending else 'completed'}
