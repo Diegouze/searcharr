@@ -9,6 +9,7 @@ from telegram.ext import ApplicationBuilder, CallbackQueryHandler
 
 from api.sonarr import Sonarr
 from api.radarr import Radarr
+from bot.services.movie_progress import MovieProgress
 from bot.utils.log import set_up_logger
 from bot.utils.database import init_db
 from bot.commands import register_commands
@@ -115,7 +116,13 @@ class SearcharrBot:
         self.logger.info("Starting Searcharr bot...")
         
         # Build the application
-        application = ApplicationBuilder().token(self.token).job_queue(None).build()
+        self.movie_progress = MovieProgress(self.radarr)
+        application = (
+            ApplicationBuilder().token(self.token).job_queue(None)
+            .post_init(self.movie_progress.start)
+            .post_stop(self.movie_progress.stop)
+            .build()
+        )
         
         # Register command handlers from each module
         register_commands(application, self)
